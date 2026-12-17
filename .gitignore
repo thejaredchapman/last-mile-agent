@@ -8,3 +8,4 @@ dist/
 .DS_Store
 data/generated/
 ui/public/results.json
+ui/public/tickets.json

@@ -13,6 +13,7 @@ from last_mile.llm import DEFAULT_MODEL, PRICES, PRICES_CHECKED
 
 OUT = Path("data/generated/eval")
 UI_RESULTS = Path("ui/public/results.json")
+UI_TICKETS = Path("ui/public/tickets.json")
 USER_TICKETS = Path("eval/user_tickets.json")
 PAID = {"haiku": "anthropic/claude-haiku-5-5", "sonnet": "anthropic/claude-sonnet-5-5"}
 # Assumptions for the estimate. Output includes thinking.
@@ -55,6 +56,8 @@ def export() -> None:
     runs = [json.loads(p.read_text()) for p in sorted(OUT.glob("*.json"))]
     UI_RESULTS.parent.mkdir(parents=True, exist_ok=True)
     UI_RESULTS.write_text(json.dumps(runs, indent=1) + "\n")
+    tickets = [json.loads(p.read_text()) for p in sorted((OUT / "tickets").glob("*.json"))]
+    UI_TICKETS.write_text(json.dumps(tickets) + "\n")
 
 
 def main() -> int:
@@ -105,10 +108,16 @@ def main() -> int:
     if args.limit:
         print("Partial run: not saved to the scorecard.")
         return 0
-    OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / f"{model.replace('/', '_').replace(':', '_')}.json").write_text(
-        json.dumps(report, indent=1) + "\n"
-    )
+    name = f"{model.replace('/', '_').replace(':', '_')}.json"
+    tickets = {
+        "label": LABEL,
+        "model": model,
+        "run_at": report["run_at"],
+        "tickets": report.pop("explanations"),
+    }
+    (OUT / "tickets").mkdir(parents=True, exist_ok=True)
+    (OUT / "tickets" / name).write_text(json.dumps(tickets) + "\n")
+    (OUT / name).write_text(json.dumps(report, indent=1) + "\n")
     export()
     print(f"Saved. Scorecard data: {UI_RESULTS}")
     return 0

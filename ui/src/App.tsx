@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Tickets } from "./Tickets";
 
 type Summary = {
   tickets: number;
@@ -114,6 +115,7 @@ function RunView({ run }: { run: Run }) {
 export function App() {
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [missing, setMissing] = useState(false);
+  const [page, setPage] = useState<"tickets" | "scorecard">("tickets");
 
   useEffect(() => {
     fetch("./results.json")
@@ -124,14 +126,23 @@ export function App() {
 
   return (
     <main>
-      <h1>Support agent scorecard: synthetic test set</h1>
+      <h1>Support agent: synthetic test set</h1>
       <p>
         Quillmont Outfitters is a fictional retailer. All tickets and people are synthetic. This is
         an independent project, not affiliated with or endorsed by Zendesk. The same author wrote
         the rules and the tickets, so these results do not predict performance on real tickets.
       </p>
-      {missing && <p>No results yet. Run make eval, then reload.</p>}
-      {runs?.map((run) => <RunView key={run.model} run={run} />)}
+      <nav>
+        <button aria-current={page === "tickets"} onClick={() => setPage("tickets")}>
+          Tickets explained
+        </button>
+        <button aria-current={page === "scorecard"} onClick={() => setPage("scorecard")}>
+          Scorecard
+        </button>
+      </nav>
+      {page === "tickets" && <Tickets />}
+      {page === "scorecard" && missing && <p>No results yet. Run make eval, then reload.</p>}
+      {page === "scorecard" && runs?.map((run) => <RunView key={run.model} run={run} />)}
     </main>
   );
 }

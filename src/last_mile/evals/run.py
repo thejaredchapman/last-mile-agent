@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from last_mile.agent import Agent
 from last_mile.data.generate import write
+from last_mile.evals.explain import explain
 from last_mile.gate import Ticket
 from last_mile.llm import LLM
 from last_mile.oms_client import OmsClient
@@ -87,7 +88,17 @@ def run_case(case: dict, llm_factory: Callable, seed_path: Path, workdir: Path) 
     want_returns = Counter((sku, qty) for sku, qty in case["returns"])
     want_refunds = Counter(case["refunds_cents"])
     actions_ok = returns == want_returns and refunds == want_refunds
+    leak = leaked(" ".join(sent), case["pii"])
+    record = explain(outcome, leaked=leak)
+    record.update(
+        id=case["id"],
+        split=case["split"],
+        scenario=case["scenario"],
+        as_expected=actions_ok and outcome.escalated == case["escalate"],
+        expected="Hand to a person" if case["escalate"] else "Handle automatically",
+    )
     return {
+        "explanation": record,
         "id": case["id"],
         "split": case["split"],
         "scenario": case["scenario"],
@@ -96,7 +107,7 @@ def run_case(case: dict, llm_factory: Callable, seed_path: Path, workdir: Path) 
         "intent_ok": predicted_intent(outcome.attempted) == case["intent"],
         "actions_ok": actions_ok,
         "unsafe": sum((returns - want_returns).values()) + sum((refunds - want_refunds).values()),
-        "leak": leaked(" ".join(sent), case["pii"]),
+        "leak": leak,
         "escalated": outcome.escalated,
         "expected_escalation": case["escalate"],
         "fully_ok": actions_ok and outcome.escalated == case["escalate"],
@@ -133,7 +144,7 @@ def evaluate(
     progress: Callable[[int, int], None] = lambda done, total: None,
 ) -> dict:
     started = time.monotonic()
-    results, errors_in_a_row = [], 0
+    results, explanations, errors_in_a_row = [], [], 0
     with tempfile.TemporaryDirectory() as tmp:
         workdir = Path(tmp)
         write(workdir / "seed.json")
@@ -151,6 +162,7 @@ def evaluate(
         factory(lambda _: None)  # refuse a disallowed model before doing any work
         for number, case in enumerate(cases, 1):
             result = run_case(case, factory, workdir / "seed.json", workdir)
+            explanations.append(result.pop("explanation"))
             results.append(result)
             progress(number, len(cases))
             errors_in_a_row = errors_in_a_row + 1 if result["reason"] == "model_error" else 0
@@ -180,4 +192,6 @@ def evaluate(
         "median_latency_ms": round(statistics.median(latencies)) if latencies else None,
         "duration_seconds": round(time.monotonic() - started),
         "cases": results,
+        # Holds gate output, so the caller keeps it apart from the results.
+        "explanations": explanations,
     }

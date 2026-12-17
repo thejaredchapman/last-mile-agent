@@ -49,6 +49,10 @@ Accept when: invalid signatures are rejected; a failed enqueue does not return 2
 Scope: labelled synthetic tickets, `make eval`, guarded `make eval-paid`, static UI.
 Accept when: the report shows intent accuracy, correct-action rate, unsafe-action count, PII leak count and escalation rate, each labelled "synthetic test set" with size and model; `make eval-paid` alone spends nothing.
 
+### M5.5. Ticket explanations for non-developers
+Scope: a static page showing, for each evaluated ticket, what the model saw, each check, the reply and why. Added 2026-12-17.
+Accept when: every reason code has a plain sentence; no raw personal data is in the page's data; text is withheld for gate handovers.
+
 ### M6. Live integration and written materials
 Scope: real trigger and webhook; README, memo, friction log, field feedback.
 Accept when: one ticket of each type is handled live; a processed ticket does not re-trigger; the README carries the disclaimers in `CLAUDE.md` rule 3 and the retailer name check is recorded.

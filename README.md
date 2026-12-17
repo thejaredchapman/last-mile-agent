@@ -6,7 +6,7 @@ the model, and only takes actions that code allows.
 > **This is an independent portfolio project. It is not affiliated with or endorsed by Zendesk.**
 > **Quillmont Outfitters is a fictional retailer.** All customers, orders and tickets are synthetic.
 
-**Status:** milestones 1 to 5 of [`SPEC.md`](SPEC.md) are built. It runs end to end against a local
+**Status:** milestones 1 to 5.5 of [`SPEC.md`](SPEC.md) are built. It runs end to end against a local
 stand-in for Zendesk. **It has not been connected to a real Zendesk account** (milestone 6).
 
 ## Contents
@@ -94,7 +94,7 @@ The data is fixed to a store date of **2026-12-01**, so "30 days" does not drift
 | `order_not_found` | No such order, or it belongs to someone else |
 | `order_not_in_ticket`, `not_requested` | The model tried something the ticket did not ask for |
 | `item_unclear` | Several items, and the ticket did not say which |
-| `not_delivered`, `outside_return_window`, `final_sale`, `quantity_not_available` | Return policy refused it |
+| `not_delivered`, `item_not_on_order`, `outside_return_window`, `final_sale`, `quantity_not_available` | Return policy refused it |
 | `no_return_recorded`, `already_refunded`, `over_refund_limit` | Refund policy refused it |
 | `unsupported_request` | Not an order status, return or refund question |
 | `request_not_completed`, `nothing_looked_up`, `step_limit`, `model_escalated` | The model did not finish the job or chose to hand over |
@@ -241,12 +241,17 @@ print(getattr(r, 'body', None) or r.reason)"
 
 Change the text and see what gets hidden or handed over. Use made-up details only.
 
-### 5. Run the evaluation and open the scorecard
+### 5. Run the evaluation and open the pages
 
 ```sh
 make eval    # about 15 minutes on an Apple M5
 make ui      # open http://localhost:5173
 ```
+
+The page has two views. **Tickets explained** is for anyone: pick a ticket to see what the model was
+allowed to see, what it tried, what the checks allowed or refused, what the customer received and a
+plain sentence on why. Choose "Not as expected" to go straight to the misses. **Scorecard** has the
+numbers. Both show the last recorded run, not live tickets.
 
 To add your own tickets, copy `eval/user_tickets.example.json` to `eval/user_tickets.json` and edit
 it. They are reported separately as "Hand-written". The requester is taken to be the owner of
@@ -275,7 +280,7 @@ The costs above are estimates. **This path has not yet been run against the real
 | `make test` / `make lint` | Tests and style checks |
 | `make eval` | Evaluate with the local model |
 | `make eval-paid` | Evaluate with Claude; refuses without `--allow-paid`, a key and your confirmation |
-| `make ui` | Run the scorecard |
+| `make ui` | Run the ticket explanations and scorecard |
 
 ## For developers
 
@@ -293,7 +298,7 @@ The costs above are estimates. **This path has not yet been run against the real
 | `src/last_mile/evals/` | Test set and scoring |
 | `src/legacy_oms/` | Mock order system |
 | `src/zendesk_stub/` | Local Zendesk stand-in |
-| `ui/` | Scorecard (React, static) |
+| `ui/` | Ticket explanations and scorecard (React, static) |
 | `docs/` | Decision records and friction log |
 
 ### Interfaces
@@ -362,5 +367,4 @@ secrets are refused against a real HTTPS account. Never commit `.env`.
 - Milestone 6: connect a real Zendesk trial and confirm the assumptions in ADR 0005.
 - Before publishing: check whether a real retailer is already called Quillmont Outfitters, and rename
   if so. **Not done yet.**
-- A screen for non-developers showing each ticket and why it was handled that way is **not built**
-  and is not in the current spec.
+- A live view of incoming tickets is not built; the ticket page shows recorded test runs only.

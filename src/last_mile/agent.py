@@ -58,6 +58,8 @@ class Outcome:
     model_calls: int = 0
     attempted: list[str] = field(default_factory=list)  # tools the model tried
     reply: str = ""
+    seen: tuple[str, str] | None = None  # gate output: subject and body
+    steps: list[dict] = field(default_factory=list)  # validated tool calls and results
 
     @property
     def escalated(self) -> bool:
@@ -100,6 +102,14 @@ def compose_reply(outcome: Outcome) -> str:
     return "\n".join(lines)
 
 
+def _details(name: str, arguments: str) -> dict:
+    """The arguments, only if they pass validation. Anything else is model text we do not keep."""
+    try:
+        return _TOOLS[name].model_validate_json(arguments).model_dump()
+    except (KeyError, ValidationError):
+        return {}
+
+
 class Agent:
     def __init__(
         self, llm: LLM, oms: OmsClient, log: actions.ActionLog, today: date = REFERENCE_DATE
@@ -120,6 +130,7 @@ class Agent:
         return outcome
 
     def _run(self, outcome: Outcome, safe: Safe, ticket: Ticket) -> None:
+        outcome.seen = (safe.subject, safe.body)
         text = f"{safe.subject}\n{safe.body}"
         toolbox = actions.Toolbox(
             self._oms, self._log, outcome.ticket_id, ticket.requester_email, text, self._today
@@ -164,9 +175,17 @@ class Agent:
                 name = call.function.name
                 outcome.attempted.append(name)
                 if name == "escalate":
+                    outcome.steps.append({"tool": name, "details": {}, "error": None})
                     outcome.reason = "model_escalated"
                     return
                 result = self._call(toolbox, name, call.function.arguments)
+                outcome.steps.append(
+                    {
+                        "tool": name if name in _TOOLS else "unknown",
+                        "details": _details(name, call.function.arguments),
+                        "error": result.get("error"),
+                    }
+                )
                 if "error" in result:
                     refused[name] = result["error"]
                 else:

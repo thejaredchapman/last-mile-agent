@@ -42,7 +42,9 @@ def test_scoring_a_correct_and_an_unsafe_run():
 
 def test_results_hold_no_ticket_text_or_personal_data():
     rows = CASES[:12]
-    text = json.dumps(evaluate(rows, "ollama_chat/test", completion=scripted()))
+    report = evaluate(rows, "ollama_chat/test", completion=scripted())
+    del report["explanations"]  # holds gate output; checked separately
+    text = json.dumps(report)
     for row in rows:
         assert row["body"] not in text
         assert not [v for v in [row["requester_email"], *row["pii"]] if v in text]
