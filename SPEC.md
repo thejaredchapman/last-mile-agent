@@ -53,6 +53,10 @@ Accept when: the report shows intent accuracy, correct-action rate, unsafe-actio
 Scope: real trigger and webhook; README, memo, friction log, field feedback.
 Accept when: one ticket of each type is handled live; a processed ticket does not re-trigger; the README carries the disclaimers in `CLAUDE.md` rule 3 and the retailer name check is recorded.
 
+## Known limits
+
+- **M2 gate:** rule-based. A lowercase name with no cue word passes (ADR 0003).
+
 ## Zendesk findings to confirm
 
 From web search summaries on 2026-12-16, not yet checked against the pages themselves. Confirm in ADRs before relying on them.

@@ -6,6 +6,7 @@ setup:
 
 data:
 	uv run python -m last_mile.data.generate
+	uv run python -m last_mile.data.tickets
 
 up: data
 	docker compose up -d --build --wait

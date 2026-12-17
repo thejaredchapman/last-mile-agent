@@ -5,7 +5,15 @@ An independent portfolio project. It is **not affiliated with or endorsed by Zen
 
 ## Status
 
-Milestone 1 of `SPEC.md`: synthetic data and a mock legacy order system. No agent yet.
+Milestones 1 and 2 of `SPEC.md`: synthetic data, a mock legacy order system and the compliance
+gate. No agent yet.
+
+## Compliance gate
+
+The gate replaces personal data with placeholders before any model sees a ticket, and sends the
+ticket to a human when it cannot do that safely. It is rule-based, so it **can miss things**: for
+example, a relative's name typed in lowercase with no hint such as "my sister". See
+`docs/decisions/0003-compliance-gate.md`.
 
 ## Run
 

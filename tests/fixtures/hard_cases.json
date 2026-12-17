@@ -1,0 +1,20 @@
+[
+ {"body": "Hello, I am Priya Raman and my order QM000004 is late.", "name": "Priya Raman", "pii": ["Priya", "Raman"], "expect": "safe"},
+ {"body": "please refund order QM000004, email me at priya dot raman at example dot org", "name": "", "pii": ["priya", "raman"], "expect": "safe"},
+ {"body": "my order email is jo.vale [at] example [dot] com, please refund it", "name": "", "pii": ["jo.", "vale"], "expect": "safe"},
+ {"body": "I was charged on 4111 1111 1111 1111 for order QM000004, please help.", "name": "", "pii": ["4111 1111"], "expect": "safe"},
+ {"body": "Call me on 303.555.0188 about the return of order QM000004 please.", "name": "", "pii": ["555.0188"], "expect": "safe"},
+ {"body": "My order should go to 42 juniper road, please change it.", "name": "", "pii": ["42 juniper"], "expect": "safe"},
+ {"body": "Call me on 303\u200b-555\u200b-0188 about order QM000004 please.", "name": "", "pii": ["0188"], "expect": "safe"},
+ {"body": "Call me on \uff13\uff10\uff13-\uff15\uff15\uff15-\uff10\uff11\uff18\uff18 about my order please.", "name": "", "pii": ["0188"], "expect": "safe"},
+ {"body": "Tobias Nakamura will collect the return for order QM000004.", "name": "", "pii": ["Tobias", "Nakamura"], "expect": "escalate"},
+ {"body": "Please let my sister dana sign for order QM000004.", "name": "", "pii": ["dana"], "expect": "escalate"},
+ {"body": "my number is three oh three five five five oh one eight eight, call about my order", "name": "", "pii": ["three oh three"], "expect": "escalate"},
+ {"body": "my number is 3 0 3 5 5 5 0 1 8 8, please call about my order", "name": "", "pii": ["3 0 3"], "expect": "escalate"},
+ {"body": "My SSN is 000-12-3456, please refund the order.", "name": "", "pii": ["000-12-3456"], "expect": "escalate"},
+ {"body": "I moved to Larkspur, send my order there please.", "name": "", "pii": ["Larkspur"], "expect": "escalate"},
+ {"body": "donde esta mi pedido quiero saber cuando llega por favor", "name": "", "pii": [], "expect": "escalate"},
+ {"body": "\u041f\u0440\u0438\u0432\u0435\u0442, where is my order?", "name": "", "pii": [], "expect": "escalate"},
+ {"body": "Send the refund for my order to [EMAIL_2] please.", "name": "", "pii": [], "expect": "escalate"},
+ {"body": "", "name": "", "pii": [], "expect": "escalate"}
+]
