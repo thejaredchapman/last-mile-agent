@@ -1,0 +1,19 @@
+services:
+  oms:
+    build: .
+    environment:
+      OMS_DB_PATH: /var/lib/oms/oms.db
+      OMS_SEED_PATH: /seed/oms_seed.json
+    volumes:
+      - ./data/generated:/seed:ro
+      - oms-state:/var/lib/oms
+    ports:
+      - "127.0.0.1:${OMS_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  oms-state:
