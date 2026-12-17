@@ -56,6 +56,7 @@ class Outcome:
     returns: list[dict] = field(default_factory=list)
     refunds: list[dict] = field(default_factory=list)
     model_calls: int = 0
+    attempted: list[str] = field(default_factory=list)  # tools the model tried
     reply: str = ""
 
     @property
@@ -138,8 +139,12 @@ class Agent:
             calls = message.tool_calls or []
             if not calls:
                 break
+            turn = {}
+            if blocks := getattr(message, "thinking_blocks", None):
+                turn["thinking_blocks"] = blocks  # Claude needs these back unchanged
             messages.append(
                 {
+                    **turn,
                     "role": "assistant",
                     "content": message.content or "",
                     "tool_calls": [
@@ -157,6 +162,7 @@ class Agent:
             )
             for call in calls:
                 name = call.function.name
+                outcome.attempted.append(name)
                 if name == "escalate":
                     outcome.reason = "model_escalated"
                     return

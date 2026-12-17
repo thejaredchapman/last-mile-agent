@@ -22,12 +22,14 @@ lint:
 	uv run ruff format --check .
 
 eval:
-	@echo "make eval is not built yet (milestone M5)." && exit 1
+	uv run python -m last_mile.evals $(EVAL_ARGS)
 
 # Paid runs need the flag passed explicitly: make eval-paid EVAL_ARGS=--allow-paid
 # That flag, an API key and a confirmed cost estimate are all required (CLAUDE.md rule 1).
+# The default is the cheaper model; use PAID_MODEL=sonnet for the other.
+PAID_MODEL ?= haiku
 eval-paid:
-	@echo "make eval-paid is not built yet (milestone M5). Nothing was spent." && exit 1
+	uv run $(if $(wildcard .env),--env-file .env) python -m last_mile.evals --paid $(PAID_MODEL) $(EVAL_ARGS)
 
 ui:
-	@echo "make ui is not built yet (milestone M5)." && exit 1
+	cd ui && npm ci && npm run dev

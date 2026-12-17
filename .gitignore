@@ -7,3 +7,4 @@ node_modules/
 dist/
 .DS_Store
 data/generated/
+ui/public/results.json

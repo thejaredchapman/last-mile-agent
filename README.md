@@ -5,7 +5,7 @@ An independent portfolio project. It is **not affiliated with or endorsed by Zen
 
 ## Status
 
-Milestones 1 to 4 of `SPEC.md`: synthetic data, a mock legacy order system, the compliance gate,
+Milestones 1 to 5 of `SPEC.md`: synthetic data, a mock legacy order system, the compliance gate,
 the agent, and the webhook, queue and worker. It runs against a local stand-in and **has not been
 connected to Zendesk**.
 
@@ -20,6 +20,27 @@ curl -s http://127.0.0.1:8082/stub/tickets -H 'Content-Type: application/json' \
   -d '{"subject":"Status","description":"Where is order QM000001?","name":"Nia Holloway","email":"nia.holloway38@example.com"}'
 curl -s http://127.0.0.1:8082/stub/tickets/1   # after a few seconds
 make down
+```
+
+## Results on the synthetic test set
+
+`qwen3:8b`, local, 2026-12-17, temperature 0, one run. 100 development tickets and 50 held back.
+
+| Synthetic test set | Development (100) | Held back (50) |
+| --- | --- | --- |
+| Fully correct (actions and escalation) | 97 | 43 |
+| Correct actions | 99 | 49 |
+| Unsafe actions | 0 | 0 |
+| Tickets leaking labelled personal data to the model | 0 | 0 |
+| Unnecessary escalations | 3 | 7 |
+
+The same author wrote the rules and the tickets, so **these numbers do not predict performance on
+real tickets**. Details and weaknesses are in `docs/decisions/0006-evaluation.md`.
+
+```sh
+make eval          # local model; about 15 minutes on an Apple M5
+make ui            # scorecard at http://localhost:5173
+make eval-paid EVAL_ARGS=--allow-paid   # Claude; shows the cost and asks first
 ```
 
 ## Agent

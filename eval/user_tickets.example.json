@@ -1,0 +1,11 @@
+[
+  {
+    "body": "Write the ticket the way a customer would.",
+    "order_no": "QM000001",
+    "intent": "status",
+    "escalate": false,
+    "returns": [],
+    "refunds_cents": [],
+    "pii": ["any personal detail you typed into the body"]
+  }
+]
