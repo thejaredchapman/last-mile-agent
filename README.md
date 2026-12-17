@@ -5,8 +5,22 @@ An independent portfolio project. It is **not affiliated with or endorsed by Zen
 
 ## Status
 
-Milestones 1 to 3 of `SPEC.md`: synthetic data, a mock legacy order system, the compliance gate and
-the agent. It is not yet connected to Zendesk.
+Milestones 1 to 4 of `SPEC.md`: synthetic data, a mock legacy order system, the compliance gate,
+the agent, and the webhook, queue and worker. It runs against a local stand-in and **has not been
+connected to Zendesk**.
+
+## Try it end to end
+
+With Ollama running on the host:
+
+```sh
+make up
+docker compose --profile demo up -d --build --wait
+curl -s http://127.0.0.1:8082/stub/tickets -H 'Content-Type: application/json' \
+  -d '{"subject":"Status","description":"Where is order QM000001?","name":"Nia Holloway","email":"nia.holloway38@example.com"}'
+curl -s http://127.0.0.1:8082/stub/tickets/1   # after a few seconds
+make down
+```
 
 ## Agent
 

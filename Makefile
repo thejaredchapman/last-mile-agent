@@ -12,7 +12,7 @@ up: data
 	docker compose up -d --build --wait
 
 down:
-	docker compose down
+	docker compose --profile demo down
 
 test:
 	uv run pytest -q

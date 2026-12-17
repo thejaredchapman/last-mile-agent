@@ -1,5 +1,6 @@
 """The only module that calls a model (CLAUDE.md rule 5). Local Ollama models only for now."""
 
+import logging
 import os
 import time
 from collections.abc import Callable
@@ -13,6 +14,7 @@ import litellm  # noqa: E402
 from last_mile.trace import TraceStore  # noqa: E402
 
 litellm.telemetry = False
+logging.getLogger("LiteLLM").setLevel(logging.WARNING)
 
 DEFAULT_MODEL = "ollama_chat/qwen3:8b"
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"

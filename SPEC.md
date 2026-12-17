@@ -56,6 +56,7 @@ Accept when: one ticket of each type is handled live; a processed ticket does no
 ## Known limits
 
 - **M2 gate:** rule-based. A lowercase name with no cue word passes (ADR 0003).
+- **M4:** tested against a local stand-in only; ADR 0005 lists the assumptions to check at M6.
 
 ## Zendesk findings to confirm
 

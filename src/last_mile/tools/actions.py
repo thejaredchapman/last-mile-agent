@@ -66,6 +66,14 @@ class ActionLog:
             db.row_factory = sqlite3.Row
             return db.execute(sql, values).fetchall()
 
+    def for_ticket(self, ticket_id: str) -> list[dict]:
+        """Actions taken or possibly taken for this ticket."""
+        rows = self._run(
+            "SELECT * FROM actions WHERE ticket_id = ? AND status != 'failed' ORDER BY rowid",
+            (ticket_id,),
+        )
+        return [dict(row) for row in rows]
+
     def get(self, key: str) -> dict | None:
         rows = self._run("SELECT * FROM actions WHERE key = ?", (key,))
         return dict(rows[0]) if rows else None
