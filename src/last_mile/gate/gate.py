@@ -16,6 +16,7 @@ class Ticket:
     subject: str = field(repr=False)
     body: str = field(repr=False)
     requester_name: str = field(default="", repr=False)
+    requester_email: str = field(default="", repr=False)
 
 
 @dataclass(frozen=True)

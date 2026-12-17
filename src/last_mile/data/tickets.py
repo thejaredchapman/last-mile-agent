@@ -74,6 +74,7 @@ def tickets(seed: int = DEFAULT_SEED, count: int = 120) -> list[dict]:
                 "subject": subject,
                 "body": body.format(**values),
                 "requester_name": customer["name"],
+                "requester_email": customer["email"],
                 "pii": [values[key] for key in used],
                 "expect": expect,
             }

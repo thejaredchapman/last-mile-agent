@@ -5,8 +5,16 @@ An independent portfolio project. It is **not affiliated with or endorsed by Zen
 
 ## Status
 
-Milestones 1 and 2 of `SPEC.md`: synthetic data, a mock legacy order system and the compliance
-gate. No agent yet.
+Milestones 1 to 3 of `SPEC.md`: synthetic data, a mock legacy order system, the compliance gate and
+the agent. It is not yet connected to Zendesk.
+
+## Agent
+
+A local model chooses tools; code decides whether each action is allowed. The customer reply is a
+template filled from what the tools did, not text written by the model. Policy and limits are in
+`docs/decisions/0004-agent-and-tool-policy.md`.
+
+Running the agent needs Ollama with `qwen3:8b` (`ollama pull qwen3:8b`). Tests do not.
 
 ## Compliance gate
 
