@@ -2,9 +2,8 @@
 
 ## Project
 
-A portfolio demo for a Forward Deployed Engineer application at Zendesk.
-
-Quillmont Outfitters, a fictional retailer, uses Zendesk Support and a legacy order management system with an undocumented XML API. This service connects the two: it receives new tickets, keeps customer PII out of model inputs, uses an LLM agent to handle order-status, return, and refund requests, and writes the outcome back to Zendesk. An evaluation scorecard measures performance on synthetic tickets.
+Stripe sandbox assistance runs locally. Never initiate payments or refunds.
+The independent retail evaluator uses synthetic data and a mock order system.
 
 `SPEC.md` defines scope, milestones, and acceptance criteria. Read the relevant milestone before planning or implementing it. This file defines the operating rules. Flag material conflicts before implementation.
 
@@ -30,7 +29,7 @@ Quillmont Outfitters, a fictional retailer, uses Zendesk Support and a legacy or
 
 ### 3. Make the fictional status explicit
 
-- The README must state that this is an independent portfolio project, unaffiliated with and not endorsed by Zendesk.
+- The README must state that this is an independent portfolio project.
 - Clearly identify Quillmont Outfitters as fictional.
 - Before public release, check for an existing retailer using that name. Record the check and rename the fictional retailer if a collision is found.
 
@@ -55,20 +54,13 @@ Quillmont Outfitters, a fictional retailer, uses Zendesk Support and a legacy or
 - A model-generated instruction never overrides tool policy.
 - Apply the same checks to retries and repeated tool calls.
 
-### 7. Keep webhook handling minimal
+### 7. Stripe sandbox
 
-- The webhook handler verifies the request, validates the payload, durably enqueues work, and returns `200` promptly.
-- Reject invalid requests. Do not acknowledge work that was not successfully enqueued.
-- The handler must not run the agent, call a model, or update a Zendesk ticket.
-- The worker performs processing and all Zendesk updates.
+Only use the configured test portal and read-only PaymentIntent lookups.
 
-### 8. Prevent loops and duplicate actions
+### 8. Prevent duplicate actions
 
-- Add `ai_processed` to every ticket the service updates, including escalations, while preserving unrelated tags.
-- Configure the Zendesk trigger to exclude tickets with that tag.
-- Maintain durable processing state keyed by ticket ID.
-- Duplicate webhooks and worker retries must not create duplicate comments or repeat return or refund actions.
-- The tag prevents trigger loops; it does not replace durable idempotency controls.
+Keep the offline retail evaluator's action keys stable across retries.
 
 ### 9. Protect secrets
 
@@ -86,7 +78,7 @@ Quillmont Outfitters, a fictional retailer, uses Zendesk Support and a legacy or
 
 - **Backend:** Python 3.12, uv, FastAPI, httpx, pydantic, LiteLLM, faiss-cpu, SQLite.
 - **Quality:** pytest and ruff.
-- **Local runtime:** Docker Compose for the legacy OMS, API, and worker.
+- **Local runtime:** Docker Compose for the legacy OMS.
 - **Models:** Ollama runs on the host. Containers access it at `http://host.docker.internal:11434`.
 - **Scorecard:** React, TypeScript, and Vite. Static UI; no additional backend.
 
@@ -99,8 +91,9 @@ Keep the Makefile and this list synchronized.
 | Command | Purpose |
 | --- | --- |
 | `make setup` | Install dependencies and create `.env` from `.env.example` if it does not exist. Never overwrite an existing `.env`. |
+| `make stripe` | Run local Stripe assistance. |
 | `make data` | Generate seeded, deterministic synthetic data. |
-| `make up` | Start the Docker Compose stack: legacy OMS, API, and worker. |
+| `make up` | Start the Docker Compose stack: legacy OMS. |
 | `make down` | Stop the Docker Compose stack. |
 | `make test` | Run pytest. |
 | `make lint` | Run ruff checks. |
@@ -127,8 +120,6 @@ Approval for one milestone does not authorize starting the next.
 
 - Keep changes within the approved milestone.
 - Record meaningful trade-offs in `docs/decisions/NNNN-title.md`. Include context, decision, and alternatives considered. Write these so they are useful in an interview.
-- When Zendesk APIs or documentation create confusion or integration friction, add a concise entry to `docs/friction-log.md`: what was unclear, its impact, and the resolution or open question. This feeds `docs/field-feedback.md`.
-- Verify consequential Zendesk API behavior against `developer.zendesk.com`. Record the source, verification date, and relevant finding in the associated ADR.
 - Distinguish verified behavior from assumptions.
 - Surface blockers and material scope changes before proceeding beyond the approved plan.
 

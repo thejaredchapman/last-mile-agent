@@ -9,3 +9,5 @@ dist/
 data/generated/
 ui/public/results.json
 ui/public/tickets.json
+
+.local-state/

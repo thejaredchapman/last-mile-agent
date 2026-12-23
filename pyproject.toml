@@ -1,7 +1,7 @@
 [project]
 name = "last-mile-agent"
 version = "0.1.0"
-description = "Portfolio demo: Zendesk to legacy order system, with synthetic data."
+description = "Portfolio demo: Stripe sandbox payment assistance and synthetic evaluations."
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "defusedxml",
@@ -20,7 +20,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/last_mile", "src/legacy_oms", "src/zendesk_stub"]
+packages = ["src/last_mile", "src/legacy_oms"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -2,7 +2,7 @@
 
 setup:
 	uv sync
-	@test -f .env || cp .env.example .env
+	@test -f .env || (test -f .env.example && cp .env.example .env || touch .env)
 
 data:
 	uv run python -m last_mile.data.generate
@@ -12,7 +12,7 @@ up: data
 	docker compose up -d --build --wait
 
 down:
-	docker compose --profile demo down
+	docker compose down
 
 test:
 	uv run pytest -q
@@ -32,4 +32,11 @@ eval-paid:
 	uv run $(if $(wildcard .env),--env-file .env) python -m last_mile.evals --paid $(PAID_MODEL) $(EVAL_ARGS)
 
 ui:
-	cd ui && npm ci && npm run dev
+	@test -x ui/node_modules/.bin/vite || npm --prefix ui ci
+	npm --prefix ui run build
+	uv run $(if $(wildcard .env),--env-file .env) python -m last_mile.portal
+	uv run $(if $(wildcard .env),--env-file .env) uvicorn last_mile.web:app_from_env --factory --host 127.0.0.1 --port 8081 --no-access-log
+
+.PHONY: stripe
+stripe:
+	uv run --env-file .env python -m last_mile.apartments

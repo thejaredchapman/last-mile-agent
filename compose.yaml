@@ -1,15 +1,7 @@
-x-app: &app
-  build: .
-  image: last-mile-agent
-
-# Stand-in values by default. A real HTTPS account refuses the stand-in secrets.
-x-zendesk: &zendesk
-  ZENDESK_BASE_URL: ${ZENDESK_BASE_URL:-http://zendesk-stub:8082}
-  ZENDESK_WEBHOOK_SECRET: ${ZENDESK_WEBHOOK_SECRET:-local-stub-only}
-
 services:
   oms:
-    <<: *app
+    build: .
+    image: last-mile-agent
     environment:
       OMS_DB_PATH: /var/lib/oms/oms.db
       OMS_SEED_PATH: /seed/oms_seed.json
@@ -18,54 +10,11 @@ services:
       - oms-state:/var/lib/oms
     ports:
       - "127.0.0.1:${OMS_PORT:-8080}:8080"
-    healthcheck: &health
+    healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
       interval: 2s
       timeout: 3s
       retries: 15
 
-  api:
-    <<: *app
-    command: ["/app/.venv/bin/uvicorn", "--factory", "last_mile.api:app_from_env", "--host", "0.0.0.0", "--port", "8080"]
-    environment:
-      <<: *zendesk
-      STATE_DIR: /var/lib/app
-    volumes:
-      - app-state:/var/lib/app
-    ports:
-      - "127.0.0.1:${API_PORT:-8081}:8080"
-    healthcheck: *health
-
-  worker:
-    <<: *app
-    command: ["/app/.venv/bin/python", "-m", "last_mile.worker"]
-    restart: unless-stopped
-    environment:
-      <<: *zendesk
-      ZENDESK_CLIENT_ID: ${ZENDESK_CLIENT_ID:-local-stub}
-      ZENDESK_CLIENT_SECRET: ${ZENDESK_CLIENT_SECRET:-local-stub-only}
-      STATE_DIR: /var/lib/app
-      OMS_URL: http://oms:8080
-      LLM_MODEL: ${LLM_MODEL:-ollama_chat/qwen3:8b}
-      OLLAMA_BASE_URL: http://host.docker.internal:11434
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    volumes:
-      - app-state:/var/lib/app
-    depends_on:
-      oms:
-        condition: service_healthy
-
-  zendesk-stub:
-    <<: *app
-    profiles: [demo]
-    command: ["/app/.venv/bin/uvicorn", "--factory", "zendesk_stub.app:app_from_env", "--host", "0.0.0.0", "--port", "8082"]
-    environment:
-      WEBHOOK_URL: http://api:8080/webhooks/zendesk
-      ZENDESK_WEBHOOK_SECRET: ${ZENDESK_WEBHOOK_SECRET:-local-stub-only}
-    ports:
-      - "127.0.0.1:${STUB_PORT:-8082}:8082"
-
 volumes:
   oms-state:
-  app-state:

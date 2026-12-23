@@ -39,7 +39,6 @@ REASONS = {
     "model_error": "The model could not be reached or failed.",
     "unreadable_order": "The order system sent something unexpected.",
     "oms_refused": "The order system rejected the action.",
-    "unreported_action": "An action was taken that the reply does not mention.",
     "invalid_arguments": "The model filled in the tool incorrectly.",
     "unknown_tool": "The model asked for a tool that does not exist.",
 }

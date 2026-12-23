@@ -1,1 +1,1 @@
-"""Zendesk to legacy order system demo."""
+"""Stripe sandbox assistance and offline support evaluations."""

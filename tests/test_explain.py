@@ -24,7 +24,6 @@ def test_every_reason_code_has_plain_words():
     source = Path(__file__).parents[1] / "src/last_mile"
     files = [
         source / "agent.py",
-        source / "worker.py",
         source / "tools/actions.py",
         source / "tools/policy.py",
         source / "gate/gate.py",

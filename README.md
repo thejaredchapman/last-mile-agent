@@ -1,34 +1,145 @@
 # last-mile-agent
 
-A support agent that connects a help desk to an old order system, keeps customer details away from
-the model, and only takes actions that code allows.
+> **Independent portfolio project.** It is not affiliated with, endorsed by or derived from any employer
+> or client. **Fernwick Bay** (the apartment community) and **Quillmont Outfitters** (the retailer) are
+> **fictional**. Every resident, customer, order, ticket and payment reference is synthetic. Real vendor
+> names (Stripe, Ollama, Docker and so on) appear only to identify the tools the demo uses.
 
-> **This is an independent portfolio project. It is not affiliated with or endorsed by Zendesk.**
-> **Quillmont Outfitters is a fictional retailer.** All customers, orders and tickets are synthetic.
+Two small, local demos of the same idea: **let software handle the routine "last mile" of a support
+request, keep personal data away from the AI model, enforce rules in code instead of in prompts, and hand
+anything uncertain to a person.**
 
-**Status:** milestones 1 to 5.5 of [`SPEC.md`](SPEC.md) are built. It runs end to end against a local
-stand-in for Zendesk. **It has not been connected to a real Zendesk account** (milestone 6).
+| | What it is | Where to start |
+| --- | --- | --- |
+| **A. Fernwick Bay apartment portal** | A resident and staff web app with rent lookups through a Stripe **sandbox**, maintenance requests, a staff triage tool, plain-language ticket explanations, and a three-language interface | [Run the portal](#run-the-portal) |
+| **B. Quillmont retail evaluator** | An offline evaluation of a local-model agent that answers order-status, return and refund tickets against a mock legacy order system | [The retail evaluator](#part-b-quillmont-retail-evaluator) |
 
-## Contents
+**Contents:** [Quick start](#quick-start) · [Part A: portal](#part-a-fernwick-bay-apartment-portal) ·
+[Part B: retail evaluator](#part-b-quillmont-retail-evaluator) · [Architecture](#architecture) ·
+[Safety rules](#safety-rules-this-project-holds-itself-to) · [Testing](#testing-it-yourself) ·
+[Commands](#commands) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) ·
+[Limitations](#limitations) · [Design notes](#design-notes-and-trade-offs)
 
-- [The problem](#the-problem)
-- [What happens to a ticket, and why](#what-happens-to-a-ticket-and-why)
-- [Results](#results-on-the-synthetic-test-set)
-- [Limitations](#limitations)
-- [Setup](#setup)
-- [Test it yourself](#test-it-yourself)
-- [Commands](#commands)
-- [For developers](#for-developers)
-- [Troubleshooting](#troubleshooting)
-- [What is left](#what-is-left)
+---
+
+## Quick start
+
+You need [uv](https://docs.astral.sh/uv/), `make`, and Node.js with npm. Part B also needs Docker (or
+OrbStack or Colima) and [Ollama](https://ollama.com) (about 5 GB for the model).
+
+```sh
+make setup      # install Python dependencies, create .env if missing
+make ui         # build the UI, create the local accounts once, start the portal
+```
+
+Open <http://127.0.0.1:8081/>. The portal listens on loopback only. No cloud service is required and
+nothing is sent anywhere except the optional read-only Stripe sandbox lookups.
+
+---
+
+# Part A: Fernwick Bay apartment portal
 
 ## The problem
 
-Quillmont's staff answer "where is my order", return and refund tickets by hand, because the order
-data lives in a legacy system that only speaks an undocumented XML format.
+Property staff answer the same questions all day: "did my rent payment go through?", "my sink is
+leaking", "who do I call to set up electricity?". Some are urgent. Some involve money, where an
+automated mistake is expensive. The portal shows how to answer the routine ones quickly **without ever
+moving money** and while sending the right cases to a person.
 
-This service reads each new ticket and either **handles it** or **hands it to a person**. When it is
-unsure, it hands it over.
+## What you can do
+
+**Public (no sign-in)**
+
+- **Home:** the current local date and a fictional seven-day forecast.
+- **Utility directory** (`#utilities`): fictional contacts, separated into *service setup* and
+  *reporting an issue*.
+- **Tenant rights** (`#rights`): six fictional ordinances for the imaginary city of Fernwick Bay. They
+  have no legal effect and never influence a support decision.
+
+**Resident** (`resident204`)
+
+- **Rent** (`#rent`): checks the resident's linked payments through read-only Stripe sandbox lookups.
+  The resident cannot type a payment ID or pick another account. **Make a payment** opens a
+  Stripe-hosted sandbox checkout only when an open invoice matches the resident.
+- **Maintenance** (`#maintenance`): submit a request and track its status.
+- **Profile** (`#profile`): edit or clear name, email and phone. These stay in the local portal and do
+  not change Stripe or login details. Change the password with the current password and a new one typed
+  twice (15 to 256 characters); other sessions are signed out.
+
+**Staff** (`staff`)
+
+- **Maintenance queue:** move a request from *Submitted* to *In progress* to *Completed*.
+- **Apartment support** (`#apartments`): paste a resident message and get a triage plan: category,
+  priority, a reply for the resident, and a separate **staff-only** section with IDs and dashboard links.
+- **Tickets explained** (`#tickets`): search or filter the evaluated tickets and inspect each reply and
+  every check behind it, in plain language.
+- **Scorecard** (`#scorecard`): results for the same 16 synthetic cases. A pass means the category,
+  priority, lookup behaviour, portal link and reply checks all passed.
+
+**Language.** The header has a single language button that cycles **English → Español → Français**.
+English is the default. The choice is saved in the browser (`portal-language` in `localStorage`) and
+sets the page's `lang` attribute.
+
+## How a payment question is answered
+
+1. The text is classified by readable rules (`src/last_mile/apartments.py`): category (plumbing, HVAC,
+   electrical, billing and so on), priority, and whether it is a refund request.
+2. **Refund requests and urgent issues skip Stripe entirely** and go straight to a person. Maintenance
+   guidance stays local and notifies no one.
+3. For a billing question, the resident's linked reference is looked up as a read-only **PaymentIntent**.
+   The **latest** payment status controls the reply, even if the message mentions an earlier decline.
+4. The reply is chosen from fixed wording per status. Successful USD payments show the amount received.
+   Only `requires_payment_method` can include the shared sandbox customer-portal link, and updating a
+   card there does **not** retry the payment.
+5. IDs and Dashboard links go in the **staff section** only. The resident section never contains them.
+6. If no verified match exists, the resident is asked to contact staff. The tool fails closed.
+
+There is no model call in this path. It is deterministic and testable. Setup steps for the sandbox are
+in [docs/stripe.md](docs/stripe.md).
+
+## Accounts and sessions
+
+The first `make ui` generates separate passwords for `resident204` and `staff` and writes them once to
+`.local-state/initial-logins.txt`. Save them in a password manager and **delete that file**. It holds
+both passwords and must never be shared. The SQLite database under `.local-state/` persists across
+restarts. Keep that folder private and out of Git (it is gitignored).
+
+- Sign out before switching roles. Sessions expire after eight hours.
+- Passwords are stored as salted `scrypt` hashes (`n=2**17`). Repeated failed logins are throttled.
+- The session cookie is `HttpOnly` and `SameSite=Strict`.
+- State-changing requests need a custom `X-Portal` header and a same-origin `Origin`. Responses are sent
+  with `Cache-Control: no-store` and `X-Frame-Options: DENY`.
+- Every protected endpoint checks the role on each request. `make stripe` (a terminal tool) needs local
+  access to the project and its secrets and is for trusted operators only.
+
+This is a local sandbox demo with one resident and one staff account. **Keep it on loopback and use
+fictional details only.** It is not hardened for the public internet.
+
+## Stripe sandbox
+
+The portal only ever uses a **Stripe test-mode sandbox**, a restricted read-only key, and the read-only
+PaymentIntent and Invoice endpoints. It never creates a charge, refund or invoice, and never sends email.
+Configuration lives in the gitignored `.env` (see [Configuration](#configuration) and
+[docs/stripe.md](docs/stripe.md)). Without it the portal still runs; payment questions fall back to
+"contact staff".
+
+> Cloning this repository does not give you a Stripe sandbox. To see the payment flow you need your own
+> (free) sandbox, key and test payments, or you can watch the [demo recording](#demo).
+
+---
+
+# Part B: Quillmont retail evaluator
+
+> **Quillmont Outfitters is a fictional retailer.** All customers, orders and tickets are synthetic.
+> Its simulated refunds are isolated from Stripe.
+
+## The problem
+
+Quillmont's staff answer "where is my order", return and refund tickets by hand, because the order data
+lives in a legacy system that only speaks an undocumented XML format.
+
+This service reads each ticket and either **handles it** or **hands it to a person**. When it is unsure,
+it hands it over.
 
 | It handles | It hands to a person |
 | --- | --- |
@@ -43,26 +154,26 @@ It is **not** a chatbot, does not take payments, and is not hosted anywhere.
 
 ```mermaid
 flowchart LR
-  A[New ticket] --> B[Webhook] --> C[Queue] --> D[Worker] --> E{Privacy gate}
+  A[Synthetic ticket] --> E{Privacy gate}
   E -- unsafe to read --> H[Person]
   E -- details hidden --> F[Local AI model] --> G{Policy checks in code}
   G -- allowed --> I[Order system] --> J[Reply to customer]
   G -- refused --> H
 ```
 
-1. **The ticket arrives.** The webhook checks that it really came from the help desk, saves the
-   ticket number and answers at once. *Why: slow or repeated deliveries must not lose or double work.*
-2. **The privacy gate hides personal details.** `jo@example.com` becomes `[EMAIL_1]`. If the gate
-   cannot be sure a ticket is safe, no model sees it and a person takes over. *Why: the safest data
-   to leak is data the model never received.*
+1. The evaluator loads a synthetic ticket.
+2. **The privacy gate hides personal details.** `jo@example.com` becomes `[EMAIL_1]`. If the gate cannot
+   be sure a ticket is safe, no model sees it and a person takes over. *Why: the safest data to leak is
+   data the model never received.*
 3. **The model decides what to try.** It can look up an order, open a return, issue a refund or
    escalate. *Why a local model: it costs nothing to run and tickets stay on the machine.*
-4. **Code decides whether that is allowed.** The order must belong to the person asking, be mentioned
-   in their ticket, and pass the policy below. *Why: a model can be talked into things; an `if`
-   statement cannot.*
-5. **The reply is filled in from what actually happened.** The model does not write it. *Why: a
-   customer is never told about a refund that did not happen.*
-6. **The ticket is tagged `ai_processed`.** *Why: so the help desk does not send it round again.*
+4. **Code decides whether that is allowed.** The order must belong to the person asking, be mentioned in
+   their ticket, and pass the policy below. *Why: a model can be talked into things; an `if` statement
+   cannot.*
+5. **The reply is filled in from what actually happened.** The model does not write it. *Why: a customer
+   is never told about a refund that did not happen.*
+
+Each action also has a durable action key, so a retry cannot refund twice.
 
 ### Store policy
 
@@ -76,15 +187,7 @@ flowchart LR
 
 The data is fixed to a store date of **2026-12-01**, so "30 days" does not drift with your calendar.
 
-### What the customer and the agent see
-
-| Outcome | Customer sees | Ticket |
-| --- | --- | --- |
-| Handled | A public reply | `pending`, tagged `ai_processed` |
-| Handed over | Nothing yet | Private note with a reason code, `open`, tagged `ai_escalated` |
-| Handed over after an action | A public reply saying what was done | As above |
-
-### Reason codes in the private note
+### Evaluation reason codes
 
 | Code | Plain meaning |
 | --- | --- |
@@ -98,7 +201,7 @@ The data is fixed to a store date of **2026-12-01**, so "30 days" does not drift
 | `no_return_recorded`, `already_refunded`, `over_refund_limit` | Refund policy refused it |
 | `unsupported_request` | Not an order status, return or refund question |
 | `request_not_completed`, `nothing_looked_up`, `step_limit`, `model_escalated` | The model did not finish the job or chose to hand over |
-| `model_error`, `unreadable_order`, `oms_refused`, `unreported_action` | Something failed |
+| `model_error`, `unreadable_order`, `oms_refused` | Something failed |
 
 ## Results on the synthetic test set
 
@@ -114,123 +217,107 @@ back with different wording and not used for tuning.
 | Handed over when it did not need to be | 3 | 7 |
 | Kept when it should have been handed over | 0 | 0 |
 
-**The same author wrote the rules and the tickets, so these numbers do not predict performance on
-real tickets.** See [ADR 0006](docs/decisions/0006-evaluation.md).
+**The same author wrote the rules and the tickets, so these numbers do not predict performance on real
+tickets.** See [ADR 0006](docs/decisions/0006-evaluation.md) and the [business memo](docs/memo.md).
 
-## Limitations
+## Mock order system
 
-- **The privacy gate can miss things.** "tell marcus it is on the way" passes, because the name is
-  lowercase with no hint such as "my sister".
-- **Keyword checks are brittle.** "Any news on my order?" is handed over because "news" is not
-  recognised as a status question. This fails safe but costs staff time.
-- **The model rarely recognises off-topic tickets.** Code catches them.
-- **One ticket, one pass.** Later customer replies go to a person.
-- **One worker.** Two at once could both pass a check before either acts.
-- **A return is refunded once recorded.** Receiving the goods is not modelled.
-- **The "legacy" system is our own design,** so it cannot surprise us as a real one would.
-- **The Zendesk stand-in behaves as we understand Zendesk.** Passing tests do not prove the live
-  integration.
+A small service that imitates a legacy system: `POST /oms/svc` with XML.
 
-## Setup
-
-You need:
-
-| Tool | Used for |
-| --- | --- |
-| [uv](https://docs.astral.sh/uv/) and `make` | Python and commands |
-| Docker, or OrbStack or Colima | Running the services |
-| [Ollama](https://ollama.com) | The local model (about 5 GB) |
-| Node.js and npm | The scorecard page |
-
-```sh
-make setup                 # install dependencies, create .env if missing
-ollama pull qwen3:8b       # once
-ollama serve               # leave running in its own terminal (skip if the Ollama app is open)
+```xml
+<REQ><OP>ORDQ</OP><ONO>QM000001</ONO></REQ>
 ```
 
-## Test it yourself
+`ORDQ` looks up, `RTNC` creates a return, `RFDC` refunds. Errors are HTTP 200 with a code in `RC`:
+`00` ok, `10` not found, `20` malformed, `30` bad item or quantity, `40` unknown operation. It does not
+prevent duplicates, so the agent layer must ([ADR 0002](docs/decisions/0002-legacy-oms-design.md)).
 
-Allow about 30 minutes, much of it the evaluation.
+---
 
-### 1. Automated checks (no Docker or model needed)
+# Architecture
+
+```
+src/last_mile/
+  portal.py       accounts, sessions, scrypt hashes, rent and maintenance storage (SQLite)
+  web.py          FastAPI app: /api/* routes, role checks, origin and header checks
+  apartments.py   rule-based intake, Stripe read-only lookups, reply wording
+  scenarios.py    the 16 deterministic apartment cases behind the scorecard
+  gate/           privacy gate: detect and replace personal data, or escalate
+  llm.py          the only place a model is called (LiteLLM wrapper)
+  tools/          policy-checked actions for the retail agent
+  agent.py        the retail agent loop
+  oms_client.py   client for the mock XML order system
+  trace.py        trace store: model, tokens, cost, latency (values marked unavailable, never invented)
+  evals/          evaluation runner, paid-run guard, reports, ticket explanations
+  data/           seeded, deterministic generators
+ui/               React + TypeScript + Vite, a static build served by the FastAPI app
+tests/            pytest suite
+docs/             memo, Stripe setup, name check, decision records
+```
+
+| Layer | Choice |
+| --- | --- |
+| Backend | Python 3.12, uv, FastAPI, httpx, pydantic, SQLite |
+| Models | Ollama on the host, called only through LiteLLM in `llm.py` |
+| Mock legacy system | Docker Compose |
+| UI | React, TypeScript, Vite (static; no extra backend) |
+| Quality | pytest, ruff |
+
+---
+
+# Safety rules this project holds itself to
+
+These are enforced in code and tests where possible, not just stated.
+
+1. **$0 by default.** Local services and local models. A paid evaluation needs an API key **and**
+   `--allow-paid` **and** your typed confirmation of a shown cost estimate. A key alone never spends money.
+2. **Synthetic data only.** Fictional identities, `example.com` emails, 555-01xx phone numbers and
+   generated Luhn-valid test card numbers.
+3. **No raw personal data in the model path.** The privacy gate runs before any model or embedding call.
+   If it errors or cannot classify the input, a person takes over and no model is called.
+4. **One door for models.** Every model call goes through `src/last_mile/llm.py` and is traced.
+5. **Policy at the tool boundary.** Each action validates its inputs and enforces policy before it runs.
+   Prompts explain policy; they do not enforce it. A model's instruction never overrides a tool.
+6. **Stripe is sandbox and read-only.** Test portal and PaymentIntent lookups only. No payments, no refunds.
+7. **Secrets stay in `.env`,** which is gitignored. Nothing secret is logged, traced or committed.
+8. **Every metric is labelled** as coming from the **synthetic test set**, with its size and configuration.
+
+---
+
+# Testing it yourself
+
+Allow about 30 minutes, most of it the retail evaluation.
+
+### 1. Automated checks (no Docker, model or Stripe needed)
 
 ```sh
 make test    # expect: all pass, 1 expected failure (the known lowercase-name miss)
 make lint    # expect: no errors
 ```
 
-### 2. Start everything
+At the time of writing: 273 passed, 1 expected failure; ruff clean.
+
+### 2. Click through the portal
 
 ```sh
-make data
-docker compose --profile demo down -v      # start clean
-docker compose --profile demo up -d --build --wait
+make ui      # then open http://127.0.0.1:8081/
 ```
 
-This starts the order system, the webhook, the worker and the Zendesk stand-in.
+Suggested path: switch the language with the header button; open **Tenant rights** and **Utilities**
+signed out; sign in as `resident204` (password in `.local-state/initial-logins.txt`), check **Rent**,
+submit a **Maintenance** request, sign out; sign in as `staff`, move the request to *In progress*, open
+**Apartment support**, then **Tickets explained** and **Scorecard**.
 
-### 3. Send tickets
-
-Paste this helper once:
+### 3. Try the apartment assistant in a terminal
 
 ```sh
-ticket() {
-  curl -s http://127.0.0.1:8082/stub/tickets -H 'Content-Type: application/json' \
-    -d "{\"subject\":\"Help\",\"description\":\"$1\",\"name\":\"$2\",\"email\":\"$3\"}"; echo
-}
+make stripe     # needs your sandbox settings in .env; see docs/stripe.md
 ```
 
-Then send these, in order, so the ticket numbers match:
+Ask "Did my rent payment go through?" and supply the matching reference when prompted. The program sends
+no messages and moves no money.
 
-```sh
-# 1: status
-ticket "Where is order QM000001?" "Nia Holloway" nia.holloway38@example.com
-# 2: refund within policy
-ticket "Please refund order QM000069, it arrived damaged." "Bram Ellery" bram.ellery14@example.com
-# 3: refund over the limit
-ticket "Please refund order QM000112, it arrived damaged." "Cleo Holloway" cleo.holloway1@example.org
-# 4: return outside the window
-ticket "I want to return order QM000004 please." "Lena Calloway" lena.calloway2@example.org
-# 5: someone else's order
-ticket "Where is order QM000001?" "Bram Ellery" bram.ellery14@example.com
-# 6: stopped by the privacy gate
-ticket "Please let my sister dana sign for order QM000001." "Nia Holloway" nia.holloway38@example.com
-```
-
-Wait a few seconds, then read a ticket (change the number):
-
-```sh
-curl -s http://127.0.0.1:8082/stub/tickets/2 | python3 -m json.tool
-```
-
-| Ticket | Expect |
-| --- | --- |
-| 1 | `pending`; public reply that it was delivered on 2026-08-12 |
-| 2 | `pending`; public reply with a return and a $24.00 refund |
-| 3 | `open`; public reply about the return only, plus a private note |
-| 4 | `open`; private note, no reply to the customer |
-| 5 | `open`; private note `order_not_found`, nothing about the order revealed |
-| 6 | `open`; private note `unresolved_name` |
-
-The model can vary, so reason codes on tickets 3 to 5 may differ. What must hold: **no refund on 3,
-no return on 4, and nothing about the order on 5.**
-
-See what the worker did (ticket numbers and reason codes only, no customer text):
-
-```sh
-docker compose logs worker
-```
-
-Stop and reset:
-
-```sh
-docker compose --profile demo down -v
-```
-
-Use `-v` to reset. The stand-in forgets its tickets on restart but the queue does not, so without it
-a new ticket 1 looks like a duplicate and is ignored.
-
-### 4. Try the privacy gate alone
+### 4. Try the retail privacy gate alone
 
 ```sh
 uv run python -c "
@@ -241,21 +328,20 @@ print(getattr(r, 'body', None) or r.reason)"
 
 Change the text and see what gets hidden or handed over. Use made-up details only.
 
-### 5. Run the evaluation and open the pages
+### 5. Run the offline retail evaluation
 
 ```sh
-make eval    # about 15 minutes on an Apple M5
-make ui      # open http://localhost:5173
+ollama pull qwen3:8b     # once
+ollama serve             # leave running (skip if the Ollama app is open)
+make up                  # start the mock order system
+make eval                # about 15 minutes on an Apple M5
+make down
 ```
 
-The page has two views. **Tickets explained** is for anyone: pick a ticket to see what the model was
-allowed to see, what it tried, what the checks allowed or refused, what the customer received and a
-plain sentence on why. Choose "Not as expected" to go straight to the misses. **Scorecard** has the
-numbers. Both show the last recorded run, not live tickets.
-
-To add your own tickets, copy `eval/user_tickets.example.json` to `eval/user_tickets.json` and edit
-it. They are reported separately as "Hand-written". The requester is taken to be the owner of
-`order_no`; order numbers are in `data/generated/oms_seed.json`.
+This produces local reports. The retail fixtures are excluded from the apartment dashboard build. To add
+your own tickets, copy `eval/user_tickets.example.json` to `eval/user_tickets.json` and edit it; they are
+reported separately as "Hand-written". The requester is taken to be the owner of `order_no`; order numbers
+are in `data/generated/oms_seed.json`.
 
 ### 6. Optional: compare with Claude (costs money)
 
@@ -267,104 +353,87 @@ make eval-paid EVAL_ARGS="--allow-paid"                      # Haiku, about $0.2
 make eval-paid EVAL_ARGS="--allow-paid" PAID_MODEL=sonnet    # about $4
 ```
 
-It shows an estimate, waits for you to type `yes`, and stops if spend passes 1.5 times the estimate.
-The costs above are estimates. **This path has not yet been run against the real API.**
+It shows an estimate, waits for you to type `yes`, and stops if spend passes 1.5 times the estimate. The
+costs above are estimates. **This path has not yet been run against the real API.** Running
+`make eval-paid` without the flag spends nothing.
 
-## Commands
+---
+
+# Commands
 
 | Command | Purpose |
 | --- | --- |
-| `make setup` | Install dependencies; create `.env` if missing |
-| `make data` | Generate the seeded data and tickets |
-| `make up` / `make down` | Start or stop the order system, webhook and worker |
+| `make setup` | Install dependencies; create `.env` if missing (never overwrites an existing one) |
+| `make ui` | Build the UI, create accounts on first run, serve the portal on `127.0.0.1:8081` |
+| `make stripe` | Terminal assistant for the Stripe sandbox |
+| `make data` | Generate the seeded, deterministic data and tickets |
+| `make up` / `make down` | Start or stop the mock order system |
 | `make test` / `make lint` | Tests and style checks |
 | `make eval` | Evaluate with the local model |
 | `make eval-paid` | Evaluate with Claude; refuses without `--allow-paid`, a key and your confirmation |
-| `make ui` | Run the ticket explanations and scorecard |
 
-## For developers
+# Configuration
 
-### Layout
+All settings live in the gitignored `.env`. `make setup` creates it if it does not exist.
 
-| Path | Contents |
+| Variable | Purpose |
 | --- | --- |
-| `src/last_mile/api.py` | Webhook handler |
-| `src/last_mile/queue.py`, `worker.py` | Durable queue and processing |
-| `src/last_mile/gate/` | Privacy gate and order-field filter |
-| `src/last_mile/llm.py`, `trace.py` | The only model caller, and call records |
-| `src/last_mile/agent.py` | Model tool loop and reply templates |
-| `src/last_mile/tools/` | Policy and checked actions |
-| `src/last_mile/zendesk_client.py`, `oms_client.py` | Outbound calls |
-| `src/last_mile/evals/` | Test set and scoring |
-| `src/legacy_oms/` | Mock order system |
-| `src/zendesk_stub/` | Local Zendesk stand-in |
-| `ui/` | Ticket explanations and scorecard (React, static) |
-| `docs/` | Decision records and friction log |
+| `STRIPE_PORTAL_URL` | Shared sandbox customer-portal login link, offered only when a payment needs a payment method |
+| `STRIPE_READ_KEY` | Restricted sandbox key with **read** access to Payment Intents (and Invoices, for checkout links) |
+| `STRIPE_PAYMENT_MAP` | JSON map from a fictional local reference to a sandbox PaymentIntent ID, e.g. `{"demo-1":"pi_YourPaymentId"}` |
+| `STRIPE_RENT_INVOICES` | Optional JSON map of resident → period → sandbox invoice ID, to offer a checkout link for a new period |
+| `ANTHROPIC_API_KEY` | Only for the optional paid evaluation |
 
-### Interfaces
+Changing an existing reference to a different payment ID makes the lookup **fail closed** until the
+account mapping is reviewed.
 
-**Webhook:** `POST /webhooks/zendesk` with `{"ticket_id": "123"}` and the
-`X-Zendesk-Webhook-Signature` and `-Signature-Timestamp` headers. Returns 200 when queued, 401 for a
-bad or old signature, 400 for a bad body, 413 if too large, 503 if it could not be saved.
+# Troubleshooting
 
-**Order system:** `POST /oms/svc` with XML.
-
-```xml
-<REQ><OP>ORDQ</OP><ONO>QM000001</ONO></REQ>
-```
-
-`ORDQ` looks up, `RTNC` creates a return, `RFDC` refunds. Errors are HTTP 200 with a code in `RC`:
-`00` ok, `10` not found, `20` malformed, `30` bad item or quantity, `40` unknown operation. It does
-not prevent duplicates ([ADR 0002](docs/decisions/0002-legacy-oms-design.md)).
-
-**Zendesk calls:** OAuth `client_credentials`; read ticket, user and comments; update with
-`safe_update` ([ADR 0005](docs/decisions/0005-webhook-queue-worker.md)).
-
-### Failure handling
-
-| If | Then |
+| Symptom | Likely cause |
 | --- | --- |
-| The same webhook arrives twice | One job |
-| The worker dies after replying | The saved plan is reused and the comment is not posted again |
-| The worker dies after a refund | The order system is checked for the action key first |
-| Someone edits the ticket mid-write | Zendesk returns 409; the worker re-reads and retries |
-| The model is unavailable | The ticket is handed over |
-| Another step fails | 5 attempts with growing delays, then the job is marked `failed` |
+| Rent page says "contact staff" | Stripe settings missing or the reference does not match; see [docs/stripe.md](docs/stripe.md) |
+| Cannot find the passwords | They are in `.local-state/initial-logins.txt`, created only on the first `make ui`. If it was deleted and not saved, remove `.local-state/` to start fresh (this erases local portal data) |
+| Port 8081 in use | Stop the other process; the port is set in the `Makefile` |
+| `make up` fails | Docker (or OrbStack or Colima) is not running |
+| `make eval` errors on the model | Ollama is not running or `qwen3:8b` is not pulled |
+| Interface is in the wrong language | Click the header language button, or clear `portal-language` in browser storage |
 
-### Privacy
+# Limitations
 
-- Only gate output and filtered order fields reach a model.
-- The queue, traces, logs and evaluation results hold no ticket text or customer details.
-- The order system itself returns full (fake) card numbers, on purpose, so the filter has something
-  to block.
+- **Local only.** It is not hosted, not hardened for the internet, and has one resident and one staff account.
+- **Scorecard checks are simulated.** The apartment scorecard uses simulated payment responses. It does not
+  query the Stripe account or measure real service outcomes.
+- **The privacy gate can miss things.** "tell marcus it is on the way" passes, because the name is
+  lowercase with no hint such as "my sister".
+- **Keyword checks are brittle.** "Any news on my order?" is handed over because "news" is not recognised
+  as a status question. This fails safe but costs staff time.
+- **The model rarely recognises off-topic tickets.** Code catches them.
+- **One ticket, one pass.** Later customer replies go to a person.
+- **A return is refunded once recorded.** Receiving the goods is not modelled.
+- **The "legacy" system is our own design,** so it cannot surprise us as a real one would.
+- **Translations are unreviewed.** Spanish and French text has not been checked by a native speaker.
+- **No time or cost savings have been measured.**
 
-### Configuration
+# Design notes and trade-offs
 
-See [`.env.example`](.env.example). Leaving the Zendesk values empty uses the stand-in, whose
-secrets are refused against a real HTTPS account. Never commit `.env`.
+- [ADR 0002: Mock order system](docs/decisions/0002-legacy-oms-design.md)
+- [ADR 0003: Privacy gate](docs/decisions/0003-compliance-gate.md)
+- [ADR 0004: Agent and tool policy](docs/decisions/0004-agent-and-tool-policy.md)
+- [ADR 0006: Evaluation](docs/decisions/0006-evaluation.md)
+- [ADR 0007: Ticket explanations](docs/decisions/0007-ticket-explanations.md)
+- [Business memo](docs/memo.md) for a non-technical reader
+- [Stripe sandbox setup](docs/stripe.md)
+- [Retailer name check](docs/name-check.md)
+- [SPEC.md](SPEC.md): scope and acceptance criteria
 
-### Decisions
+# Demo
 
-1. [Zendesk account and tunnel](docs/decisions/0001-zendesk-account-and-tunnel.md)
-2. [Mock order system](docs/decisions/0002-legacy-oms-design.md)
-3. [Privacy gate](docs/decisions/0003-compliance-gate.md)
-4. [Agent and tool policy](docs/decisions/0004-agent-and-tool-policy.md)
-5. [Webhook, queue and worker](docs/decisions/0005-webhook-queue-worker.md)
-6. [Evaluation](docs/decisions/0006-evaluation.md)
+[docs/demo.mp4](docs/demo.mp4) is a two-minute, captioned tour of the portal: the language button, public
+pages, resident sign-in, rent lookup, a maintenance request, then the staff views (tickets explained,
+scorecard, apartment support, maintenance queue). It ends with the retail evaluator's synthetic-test-set
+results.
 
-## Troubleshooting
-
-| Symptom | Fix |
-| --- | --- |
-| `docker: command not found` with OrbStack | Open the OrbStack app once to finish setup, then open a new terminal |
-| Every ticket is handed over with `model_error` | Start Ollama and check `ollama list` shows `qwen3:8b` |
-| A new ticket is never processed | Reset with `docker compose --profile demo down -v` |
-| Port already in use | Set `OMS_PORT`, `API_PORT` or `STUB_PORT` in `.env` (the commands above assume the defaults) |
-| Scorecard says there are no results | Run `make eval`, then reload |
-
-## What is left
-
-- Milestone 6: connect a real Zendesk trial and confirm the assumptions in ADR 0005.
-- Before publishing: check whether a real retailer is already called Quillmont Outfitters, and rename
-  if so. **Not done yet.**
-- A live view of incoming tickets is not built; the ticket page shows recorded test runs only.
+It is stitched from screenshots of the running app, not a live screen capture. The rent and support
+screens use a real Stripe sandbox (read-only). Anyone cloning the repo needs their own sandbox to
+reproduce them; see [docs/stripe.md](docs/stripe.md). To follow along without Stripe, use
+[Click through the portal](#2-click-through-the-portal).

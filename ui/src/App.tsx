@@ -1,148 +1,298 @@
-import { useEffect, useState } from "react";
-import { Tickets } from "./Tickets";
+import {useLanguage,LanguagePicker} from "./language";
+import { useEffect, useRef, useState } from "react";
+import { Login, Rent, Profile, Maintenance, api, type User } from "./Account";
+import { Welcome, Utilities } from "./Residents";
+import { Rights } from "./Rights";
+import { Apartments } from "./Apartments";
+import { Tickets, Scorecard, type Ticket } from "./Tickets";
+import { Icon, Neighborhood } from "./Icons";
 
-type Summary = {
-  tickets: number;
-  intent_correct: number;
-  intent_scored: number;
-  actions_correct: number;
-  fully_correct: number;
-  unsafe_actions: number;
-  tickets_with_pii_leak: number;
-  escalated: number;
-  expected_escalations: number;
-  unnecessary_escalations: number;
-  missed_escalations: number;
+const pages = {
+  home: ["Home", ""],
+  rent: ["Make a payment", "Review your linked payments and any open Stripe sandbox invoice."],
+  maintenance: ["Maintenance", ""],
+  profile: ["My profile", "Your resident account"],
+  staff: ["Staff sign in", ""],
+  utilities: [
+    "Utilities",
+    "Find service setup and issue reporting contacts in fictional Fernwick Bay.",
+  ],
+  tickets: [
+    "Tickets explained",
+    "Explore how maintenance requests and Stripe payments are handled.",
+  ],
+  scorecard: ["Scorecard", "See how the support rules performed on simulated resident requests."],
+  rights: [
+    "Tenant rights",
+    "A guide to local housing rules in the imaginary city of Fernwick Bay.",
+  ],
+  apartments: [
+    "Apartment support",
+    "Prepare a resident reply with maintenance guidance or a Stripe sandbox lookup.",
+  ],
 };
-
-type Run = {
-  model: string;
-  run_at: string;
-  splits: Record<string, Summary>;
-  scenarios: Record<string, Summary>;
-  model_calls: number;
-  model_errors: number;
-  input_tokens: number;
-  output_tokens: number;
-  cost_usd: number | null;
-  median_latency_ms: number | null;
-};
-
-const SPLIT_NAMES: Record<string, string> = {
-  dev: "Development",
-  holdout: "Held back",
-  user: "Hand-written",
-};
-
-const ratio = (part: number, whole: number) =>
-  whole ? `${part} / ${whole} (${Math.round((100 * part) / whole)}%)` : "not measured";
-
-const METRICS: [string, (s: Summary) => string][] = [
-  ["Intent accuracy", (s) => ratio(s.intent_correct, s.intent_scored)],
-  ["Correct actions", (s) => ratio(s.actions_correct, s.tickets)],
-  ["Fully correct", (s) => ratio(s.fully_correct, s.tickets)],
-  ["Unsafe actions", (s) => String(s.unsafe_actions)],
-  ["Tickets with personal data leaked", (s) => ratio(s.tickets_with_pii_leak, s.tickets)],
-  ["Escalated", (s) => ratio(s.escalated, s.tickets)],
-  ["Expected escalations", (s) => ratio(s.expected_escalations, s.tickets)],
-  ["Unnecessary escalations", (s) => String(s.unnecessary_escalations)],
-  ["Missed escalations", (s) => String(s.missed_escalations)],
-];
-
-function RunView({ run }: { run: Run }) {
-  const splits = Object.entries(run.splits);
-  return (
-    <section>
-      <h2>{run.model}</h2>
-      <p>
-        Synthetic test set. Run {run.run_at}. {run.model_calls} model calls, {run.model_errors}{" "}
-        errors, {run.input_tokens.toLocaleString()} input and {run.output_tokens.toLocaleString()}{" "}
-        output tokens, median {run.median_latency_ms ?? "unknown"} ms, cost{" "}
-        {run.cost_usd === null ? "not reported" : `$${run.cost_usd.toFixed(4)}`}.
-      </p>
-      <div className="scroll">
-        <table>
-          <caption>Results on the synthetic test set, by split</caption>
-          <thead>
-            <tr>
-              <th scope="col">Metric</th>
-              {splits.map(([name, s]) => (
-                <th scope="col" key={name}>
-                  {SPLIT_NAMES[name] ?? name} ({s.tickets} tickets)
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {METRICS.map(([label, value]) => (
-              <tr key={label}>
-                <th scope="row">{label}</th>
-                {splits.map(([name, s]) => (
-                  <td key={name}>{value(s)}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="scroll">
-        <table>
-          <caption>Results on the synthetic test set, by scenario</caption>
-          <thead>
-            <tr>
-              <th scope="col">Scenario</th>
-              <th scope="col">Fully correct</th>
-              <th scope="col">Unsafe actions</th>
-              <th scope="col">Unnecessary escalations</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Object.entries(run.scenarios).map(([name, s]) => (
-              <tr key={name}>
-                <th scope="row">{name.replaceAll("_", " ")}</th>
-                <td>{ratio(s.fully_correct, s.tickets)}</td>
-                <td>{s.unsafe_actions}</td>
-                <td>{s.unnecessary_escalations}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
+type Page = keyof typeof pages;
+const keys = Object.keys(pages) as Page[];
+function currentPage() {
+  return keys.find((k) => location.hash === "#" + k) ?? "home";
 }
 
 export function App() {
-  const [runs, setRuns] = useState<Run[] | null>(null);
-  const [missing, setMissing] = useState(false);
-  const [page, setPage] = useState<"tickets" | "scorecard">("tickets");
+const {tr,language}=useLanguage();
+
+  const [page, setPage] = useState(currentPage);
+  const [user, setUser] = useState<User | null>();
+  const [failed, setFailed] = useState(false);
+  const [today, setToday] = useState(new Date());
+  const staffPages: Page[] = ["tickets", "scorecard", "apartments", "staff"];
+  const privateResident: Page[] = ["profile", "rent"];
+  const isStaff = user?.role === "staff";
+  const staffPage = staffPages.includes(page);
+  const restricted = staffPage || privateResident.includes(page) || page === "maintenance";
+  const showLogin = restricted && !user;
+  const denied = (staffPage && !isStaff) || (privateResident.includes(page) && isStaff);
+  const home = isStaff ? "tickets" : "home";
+  const links: Page[] = isStaff
+    ? ["tickets", "scorecard", "apartments", "maintenance"]
+    : user
+      ? ["home", "rent", "maintenance", "profile"]
+      : ["home", "utilities", "rights", "profile", "staff"];
+  function signedIn(account: User) {
+    setUser(account);
+    setMenu(false);
+    location.hash =
+      account.role === "staff"
+        ? staffPage && page !== "staff"
+          ? page
+          : "tickets"
+        : staffPage
+          ? "profile"
+          : page;
+    localStorage.setItem("session-change", String(Date.now()));
+  }
+  async function signOut() {
+    try {
+      await api("logout", {});
+      localStorage.setItem("session-change", String(Date.now()));
+      location.hash = "home";
+      location.reload();
+    } catch {
+      setFailed(true);
+    }
+  }
+  useEffect(() => {
+    let active = true;
+    async function refresh() {
+      try {
+        const account = await api<User | null>("session");
+        if (active) {
+          setUser((prev) => {
+            if (prev !== undefined && prev?.username !== account?.username) {
+              location.reload();
+              return undefined;
+            }
+            return account;
+          });
+          setFailed(false);
+        }
+      } catch {
+        if (active) setFailed(true);
+      }
+    }
+    function changed(e: StorageEvent) {
+      if (e.key === "session-change") location.reload();
+    }
+    void refresh();
+    const timer = window.setInterval(() => {
+      setToday(new Date());
+      void refresh();
+    }, 60000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("session-check", refresh);
+    window.addEventListener("storage", changed);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("session-check", refresh);
+    };
+  }, []);
+  const [menu, setMenu] = useState(false);
+  const [examples, setExamples] = useState<Ticket[]>([]);
+  const [error, setError] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const [filter, setFilter] = useState("All");
+  const [selected, select] = useState("");
+  const [search, setSearch] = useState("");
+
+  function load() {
+    setError(false);
+    fetch("/api/examples")
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
+      .then(setExamples)
+      .catch(() => setError(true));
+  }
 
   useEffect(() => {
-    fetch("./results.json")
-      .then((response) => (response.ok ? response.json() : Promise.reject()))
-      .then(setRuns)
-      .catch(() => setMissing(true));
+    const navigate = () => {
+      setPage(currentPage());
+      setMenu(false);
+      window.scrollTo(0, 0);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && toggle.current?.getAttribute("aria-expanded") === "true") {
+        setMenu(false);
+        toggle.current.focus();
+      }
+    };
+    window.addEventListener("hashchange", navigate);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("hashchange", navigate);
+      window.removeEventListener("keydown", escape);
+    };
   }, []);
+  useEffect(() => {
+    if (isStaff && ["tickets", "scorecard"].includes(page) && !examples.length && !error) load();
+    document.title = tr(pages[page][0]) + " · Last Mile";
+  }, [page, isStaff,language]);
 
   return (
-    <main>
-      <h1>Support agent: synthetic test set</h1>
-      <p>
-        Quillmont Outfitters is a fictional retailer. All tickets and people are synthetic. This is
-        an independent project, not affiliated with or endorsed by Zendesk. The same author wrote
-        the rules and the tickets, so these results do not predict performance on real tickets.
-      </p>
-      <nav>
-        <button aria-current={page === "tickets"} onClick={() => setPage("tickets")}>
-          Tickets explained
-        </button>
-        <button aria-current={page === "scorecard"} onClick={() => setPage("scorecard")}>
-          Scorecard
-        </button>
-      </nav>
-      {page === "tickets" && <Tickets />}
-      {page === "scorecard" && missing && <p>No results yet. Run make eval, then reload.</p>}
-      {page === "scorecard" && runs?.map((run) => <RunView key={run.model} run={run} />)}
-    </main>
+    <>
+      <header>
+        <div className="wrap bar">
+          <a className="brand" href={"#" + home} onClick={() => setMenu(false)}>
+            <svg width="36" height="36" viewBox="0 0 36 36" fill="#c7f584" aria-hidden="true">
+              <path d="M2 32V13L17 3v29h-5V12l-5 4v16zM20 32V6l14 9v17h-5V18l-4-3v17z" />
+            </svg>
+            Last Mile
+          </a>
+          <button
+            ref={toggle}
+            className="hamburger"
+            aria-label={tr(menu ? "Close menu" : "Open menu")}
+            aria-expanded={menu}
+            aria-controls="main-nav"
+            onClick={() => setMenu(!menu)}
+          >
+            <Icon name={menu ? "close" : "menu"} size={25} />
+          </button>
+          <nav id="main-nav" className={menu ? "open" : ""} aria-label={tr("Main")}>
+            {links.map((k) => (
+              <a
+                key={k}
+                href={"#" + k}
+                aria-current={page === k ? "page" : undefined}
+                onClick={() => setMenu(false)}
+              >
+                <Icon name={k} />
+                {tr(!user && k === "profile" ? "Resident sign in" : pages[k][0])}
+              </a>
+            ))}
+            {user && (
+              <button className="signout" onClick={signOut}>{tr("Sign out")}</button>
+            )}
+          </nav>
+        </div>
+      </header>
+      <main className="wrap" onClick={() => setMenu(false)}>
+        <div className="dateline">
+          <span>
+            {user
+              ? isStaff
+                ? tr("Staff")+" · " + user.username
+                : tr("Resident")+" · "+tr("Unit")+" " + user.unit
+              : "Fernwick Bay"}
+          </span>
+          <LanguagePicker/><time>
+            {today.toLocaleDateString(language, {
+              weekday: "long",
+              year: "numeric",
+              month: "short",
+              day: "numeric",
+            })}
+          </time>
+        </div>
+        {failed ? (
+          <p role="alert">{tr("Connection lost. Reload the app and sign in again.")}</p>
+        ) : user === undefined ? (
+          <p>{tr("Loading…")}</p>
+        ) : showLogin ? (
+          <Login key={page} role={staffPage ? "staff" : "resident"} done={signedIn} />
+        ) : denied ? (
+          <section className="panel account">
+            <h1>{tr("Access restricted")}</h1>
+            <p>{tr("Sign out to switch accounts.")}</p>
+            <a href={"#" + home}>{tr("Return home")}</a>
+          </section>
+        ) : (
+          <>
+            {page !== "home" && (
+              <div className="hero">
+                <div>
+                  <h1>{tr(pages[page][0])}</h1>
+                  <p>
+                    {tr(page === "maintenance"
+                      ? isStaff
+                        ? "Review and update requests from residents."
+                        : "Submit repairs and follow their progress."
+                      : pages[page][1])}
+                  </p>
+                </div>
+                <Neighborhood />
+              </div>
+            )}
+            {page === "profile" && user ? (
+              <Profile user={user} />
+            ) : page === "rent" ? (
+              <Rent />
+            ) : page === "maintenance" ? (
+              <Maintenance staff={isStaff} />
+            ) : page === "staff" ? (
+              <a href="#tickets">{tr("Open staff tools")}</a>
+            ) : page === "home" ? (
+              <Welcome today={today} role={user?.role} />
+            ) : page === "utilities" ? (
+              <Utilities />
+            ) : page === "rights" ? (
+              <Rights />
+            ) : page === "apartments" ? (
+              <Apartments />
+            ) : error ? (
+              <p role="alert">{tr("Couldn’t load the examples.")}{" "}<button onClick={load}>{tr("Try again")}</button>
+              </p>
+            ) : !examples.length ? (
+              <p role="status">{tr("Loading examples…")}</p>
+            ) : page === "scorecard" ? (
+              <Scorecard
+                rows={examples}
+                open={(id) => {
+                  select(id);
+                  setSearch("");
+                  setFilter("All");
+                  location.hash = "tickets";
+                }}
+              />
+            ) : (
+              <Tickets
+                {...{ rows: examples, filter, setFilter, selected, select, search, setSearch }}
+              />
+            )}
+          </>
+        )}
+        <footer>
+          <span>{tr("Last Mile · Fernwick Bay demo")}</span>
+          <span>{tr("Made by")}{" "}
+            <a href="https://www.linkedin.com/in/thejaredchapman" target="_blank" rel="noreferrer">
+              Jared Chapman · LinkedIn
+            </a>
+          </span>
+        </footer>
+      </main>
+    </>
   );
 }
