@@ -32,7 +32,11 @@ make setup      # install Python dependencies, create .env if missing
 make ui         # build the UI, create the local accounts once, start the portal
 ```
 
-Open <http://127.0.0.1:8081/>. The portal listens on loopback only. No cloud service is required and
+Open <http://127.0.0.1:8081/>. The first `make ui` generates the sign-in passwords for `resident204`
+and `staff` and saves them to `.local-state/initial-logins.txt` (see
+[Accounts and sessions](#accounts-and-sessions)). Press Ctrl+C in the terminal to stop the portal.
+
+The portal listens on loopback only. No cloud service is required and
 nothing is sent anywhere except the optional read-only Stripe sandbox lookups.
 
 ---
